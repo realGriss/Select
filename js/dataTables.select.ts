@@ -486,23 +486,25 @@ function enableMouseSelection(dt: Api) {
 		'click.dtSelect' + _safeId(dt.table().node()),
 		function (e) {
 			if (ctx._select.blurable) {
+				let target = eventTarget(e);
+
 				// If the click was inside the DataTables container, don't blur
-				if (Dom.s(e.target).closest(dt.table().container()).count()) {
+				if (Dom.s(target).closest(dt.table().container()).count()) {
 					return;
 				}
 
 				// Ignore elements which have been removed from the DOM (i.e.
 				// paging buttons)
-				if (Dom.s(e.target).closest('html').count() === 0) {
+				if (!Dom.s(target).isAttached()) {
 					return;
 				}
 
 				// Don't blur in Editor form
-				if (Dom.s(e.target).closest('div.DTE').count()) {
+				if (Dom.s(target).closest('div.DTE').count()) {
 					return;
 				}
 
-				let res = eventTrigger(dt, 'select-blur', [e.target, e]);
+				let res = eventTrigger(dt, 'select-blur', [target, e]);
 				if (res) {
 					return;
 				}
@@ -523,6 +525,36 @@ function enableMouseSelection(dt: Api) {
  * @returns `true` if the default action was prevented (i.e. execution should
  *   stop there)
  */
+/**
+ * Get the element that has focus, looking into open shadow roots (where
+ * `document.activeElement` would give the shadow host).
+ *
+ * @returns The focused element
+ */
+function activeElement() {
+	let active = document.activeElement;
+
+	while (active && active.shadowRoot && active.shadowRoot.activeElement) {
+		active = active.shadowRoot.activeElement;
+	}
+
+	return active;
+}
+
+/**
+ * Get the element an event originated from. For listeners outside of a shadow
+ * root, `e.target` is retargeted to the shadow host.
+ *
+ * @param e Event (native or jQuery)
+ * @returns The originating element
+ */
+function eventTarget(e: any): HTMLElement {
+	let original = e.originalEvent || e;
+	let path = original.composedPath ? original.composedPath() : [];
+
+	return path.length ? path[0] : e.target;
+}
+
 function eventTrigger(api: any, type: string, args: any[], any?: boolean) {
 	if (any && !api.flatten().length) {
 		return;
@@ -740,7 +772,7 @@ function keysSet(dt: Api) {
 		// Listen on document for tab, up and down
 		Dom.s(document).on('keydown.' + namespace, function (e) {
 			var key = e.keyCode;
-			var active = document.activeElement as HTMLTableRowElement;
+			var active = activeElement() as HTMLTableRowElement;
 
 			// Can't use e.key as it wasn't widely supported until 2017
 			// 9 Tab
